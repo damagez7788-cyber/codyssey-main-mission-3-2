@@ -7,3 +7,12 @@
 - **검증** · 최초 SSH에서 `systemctl is-active nginx`는 `inactive`였습니다. 다음 점검에서 `cloud-init status`는 `running`이었고 Nginx가 `active`로 바뀌었습니다.
 - **조치와 결과** · 초기 설치 상태를 확인한 뒤 다시 점검했습니다. 서버 내부와 외부의 `/health`가 모두 HTTP 200을 반환했고 외부 응답 본문은 `healthy`였습니다.
 - **재발 방지** · 스택 완료 표시와 Nginx의 접속 준비 상태를 각각 확인합니다.
+
+
+## 외부 접속 장애 점검 순서
+
+1. **라우팅과 주소** · EC2가 서울의 의도한 공용 서브넷에 있는지, 공인 IPv4가 할당됐는지, 그 서브넷의 라우팅 테이블에서 `0.0.0.0/0 → IGW`인지 확인합니다. 인터넷 게이트웨이가 해당 VPC에 연결됐는지도 확인합니다.
+2. **보안 그룹** · 실제 EC2에 연결된 보안 그룹의 TCP 80 출처와, 관리용 TCP 22가 승인 IPv4 한 개의 `/32`인지 확인합니다. 전체 포트나 SSH 전역 허용으로 문제를 가리지 않습니다.
+3. **서버 프로세스** · SSH가 가능하면 `cloud-init status`, `systemctl is-active nginx`, 내부 `/health` 응답을 차례로 확인합니다. 내부 200이 나오면 외부 클라이언트에서 같은 주소의 `/health`를 다시 검사합니다. 내부도 실패하면 Nginx 서비스와 설치 로그부터 점검합니다.
+
+실제 증상은 외부 연결 거부였습니다. 최초 `systemctl is-active nginx` 결과는 `inactive`였고, `cloud-init status`에서 `running`을 확인했습니다. 설치가 끝나 `systemctl is-active nginx`가 `active`가 된 뒤 내부와 외부가 HTTP 200을 반환했습니다. 이 상태 변화와 재요청 결과를 근거로 부팅 직후 설치 진행이 원인이었음을 판단했습니다. 새로 배포할 때 스택 생성 완료와 Nginx의 상태 확인을 모두 거칩니다.
