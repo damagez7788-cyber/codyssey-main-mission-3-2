@@ -5,31 +5,74 @@
 
 ## 과제 목표와 확인 위치
 
-아래 내용은 준비한 코드와 실습 계획에 근거합니다. 실제 AWS 실행 결과가 확인되어야 시연 결과로 설명할 수 있습니다.
+실습 PC에서 서울 EC2 웹 서버로 보낸 요청을 기준으로 네트워크 경로, 접근 권한, 오류 진단과 자원 정리를 설명합니다. 실습 서버는 종료되어 당시 접속 결과를 기록으로 확인합니다.
 
-### 1. 인터넷에서 웹서버로 오는 길 구성하기
+### 1. 외부 요청과 응답이 오가는 네트워크 경로
 
-VPC는 실습용 네트워크이고 공용 서브넷은 그 안에서 서버를 두는 구역입니다. 인터넷 게이트웨이와 라우팅 테이블을 연결해 외부 요청이 서버에 갈 경로를 설계했습니다.
+**VPC**는 실습용으로 분리한 네트워크이고 **서브넷**은 그 안에서 서버가 사용할 주소 구역입니다. **인터넷 게이트웨이**는 VPC와 인터넷을 잇는 출입구입니다. **라우팅 테이블**은 목적지별로 데이터를 어디로 보낼지 정하는 표입니다.
 
-**평가자에게 보여줄 곳**
+**구현 내용 및 확인 방법**
 
-README의 구성도와 템플릿에서 외부 브라우저부터 EC2까지의 경로를 보여줍니다. [네트워크 템플릿](stack.json)
+구성도에서 VPC 안의 공용 서브넷과 EC2를 찾습니다. 서버가 외부 PC로 답을 보낼 때 서브넷에 연결된 경로표가 인터넷 방향의 기본 경로 `0.0.0.0/0`을 게이트웨이로 보냅니다. 게이트웨이 연결과 경로표 연결이 모두 필요합니다.
 
-### 2. 공개 웹 접속과 관리 접속 구분하기
+**관련 소스코드**
 
-웹 브라우저의 HTTP 요청은 80번 포트로 받고, 서버 관리용 SSH는 지정한 실습자 IP만 허용하도록 템플릿을 구성했습니다.
+- [실습 구성도 · `evidence/seoul-live.md` 5~21줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/evidence/seoul-live.md?plain=1#L5-L21)
+- [네트워크와 게이트웨이 · `stack.json` 19~55줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/stack.json#L19-L55)
+- [기본 경로와 서브넷 연결 · `stack.json` 57~88줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/stack.json#L57-L88)
+- [배포 전 로컬 검사 · `evidence/local-template.txt` 1줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/evidence/local-template.txt#L1)
 
-**평가자에게 보여줄 곳**
+### 2. 보안 그룹과 IAM의 역할, 최소 권한을 적용한 이유
 
-로컬 검사 기록을 보여줍니다. AWS 배포와 외부 HTTP 200을 확인했습니다. 본문은 healthy입니다. [템플릿 검사 코드](check_template.py) · [로컬 검사 결과](evidence/local-template.txt)
+**보안 그룹**은 어떤 주소에서 어느 포트로 접속할 수 있는지 정합니다. **IAM**은 어떤 사용자나 서비스가 AWS에서 어떤 작업을 할 수 있는지 정합니다. 웹페이지를 읽는 방문자에게 서버 설정을 바꾸는 권한은 필요하지 않습니다.
 
-### 3. 배포 검증과 자원 정리 계획
+**구현 내용 및 확인 방법**
 
-실제 배포 시에는 외부에서 `/health`에 접속해 응답을 확인하고, 실습을 마치면 이번에 만든 스택과 연결 자원의 정리 상태를 확인합니다.
+웹 접속용 TCP 80은 공개하고 관리용 SSH 22는 승인한 PC 주소 하나로 제한했습니다. 설정 파일에서 두 규칙의 출발 주소를 비교합니다. 이 규칙으로 AWS 관리 권한이 생기지는 않으므로 관리 작업은 별도의 IAM 권한으로 확인합니다.
 
-**평가자에게 보여줄 곳**
+**관련 소스코드**
 
-정리 점검표와 실습 문제 기록 양식을 보여줍니다. [정리 점검표](cleanup-checklist.md) · [문제 기록 양식](troubleshooting.md)
+- [접속 주소와 포트 규칙 · `stack.json` 89~112줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/stack.json#L89-L112)
+- [실제 접속 구성 · `evidence/seoul-live.md` 10~21줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/evidence/seoul-live.md?plain=1#L10-L21)
+
+### 3. 외부에서 웹 서버에 접속하려면 필요한 조건
+
+외부 PC는 서버의 공인 IP로 요청합니다. 공용 서브넷의 인터넷 경로가 연결되어 있고, 보안 그룹이 웹 포트를 허용하고, 그 포트에서 Nginx가 요청을 기다려야 응답이 돌아옵니다. 공인 주소만으로는 이 조건을 모두 만족했는지 알 수 없습니다.
+
+**구현 내용 및 확인 방법**
+
+서버 내부에서 자기 자신에게 보낸 요청과 실습 PC에서 공개 주소로 보낸 요청을 구분합니다. 외부 PC가 `/health`에서 HTTP 200과 `healthy`를 함께 받은 줄이 외부에서 접근할 수 있었다는 증거입니다.
+
+**관련 소스코드**
+
+- [서버와 네트워크 연결 · `stack.json` 114~135줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/stack.json#L114-L135)
+- [내부·외부 접속 결과 · `evidence/seoul-live.md` 23~31줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/evidence/seoul-live.md?plain=1#L23-L31)
+
+### 4. 연결 거부 원인을 찾아 확인한 과정
+
+서버 생성 직후 SSH 접속은 됐지만 웹 요청은 거부됐습니다. 관리 접속과 웹 서비스는 서로 다른 포트를 사용합니다. 초기 프로그램 설치가 끝나지 않았을 가능성을 먼저 확인했습니다.
+
+**구현 내용 및 확인 방법**
+
+`systemctl is-active nginx`의 첫 결과는 `inactive`였습니다. 초기 설치 도구인 `cloud-init`이 실행 중인 것을 확인한 뒤 Nginx가 `active`로 바뀌자 내부와 외부에서 다시 요청했습니다. 두 곳 모두 200을 반환한 시점까지 기록했습니다.
+
+**관련 소스코드**
+
+- [증상·가설·검증·조치 · `troubleshooting.md` 5~8줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/troubleshooting.md?plain=1#L5-L8)
+- [초기 설치 설정 · `stack.json` 156~159줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/stack.json#L156-L159)
+
+### 5. 요금이 발생하는 자원과 안전하게 정리하는 순서
+
+서버 실행 시간, 디스크를 보유한 기간과 용량, 공인 IPv4 할당 시간은 각각 비용에 영향을 줍니다. 저는 실습용으로 함께 만든 자원 묶음인 **스택**과 그 안의 자원 번호를 기준으로 정리 대상을 구분했습니다.
+
+**구현 내용 및 확인 방법**
+
+서버 종료 뒤 부팅 디스크와 공인 주소가 남았는지 확인하고, 연결된 네트워크와 임시 키가 삭제됐는지 확인합니다. 마지막으로 스택 삭제 완료 표시와 별도로 올린 S3 파일·버킷까지 대조합니다. 사용하지 않는 디스크만 따로 남는 경우를 놓치지 않기 위해서입니다.
+
+**관련 소스코드**
+
+- [종료 시 디스크 삭제 설정 · `stack.json` 140~153줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/stack.json#L140-L153)
+- [실제 삭제와 재확인 · `cleanup-checklist.md` 5~13줄](https://github.com/damagez7788-cyber/codyssey-main-mission-3-2/blob/main/cleanup-checklist.md?plain=1#L5-L13)
 
 ## 구성
 
